@@ -14,7 +14,7 @@
 !>   @version 1.0
 !>   @copyright Universidad Nacional Autonoma de Mexico 2023
 module area_anual_mod
-use master, only: ncams, idCAMS, idIPCC, cname
+use master, only: ncams, idCAMS, idIPCC, cname => cname_CAMS
 !> type day (1=Mon, 2= Tue, ... 7=Sun)
 integer :: daytype ;!> number of emission files
 integer,parameter :: nf=10    ;!> max number of scc descriptors in input files

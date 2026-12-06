@@ -12,7 +12,7 @@
 !>   @version  1.0
 !>   @copyright Universidad Nacional Autonoma de Mexico 2023
 module movil_annual_mod
-use master, only: ncams, idCAMS, idIPCC, cname
+use master, only: ncams, idCAMS, idIPCC, cname => cname_CAMS
 !> type day (1=Mon, 2= Tue, ... 7=Sun)
 integer :: daytype ! tipo de dia 1 lun a 7 dom
 !> Hourly temporal profile

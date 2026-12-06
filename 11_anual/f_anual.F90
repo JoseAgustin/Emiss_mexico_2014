@@ -10,7 +10,7 @@
 !>   @version  1.0
 !>   @copyright Universidad Nacional Autonoma de Mexico 2020
 module point_vars_mod
-use master, only: ncams, idCAMS, idIPCC, cname
+use master, only: ncams, idCAMS, idIPCC, cname => cname_CAMS
 !>   number of pollutants
 integer, parameter::nsp=10 !number of pollutants
 !> Vertical layers in emissions

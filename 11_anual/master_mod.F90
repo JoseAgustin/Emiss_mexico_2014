@@ -39,7 +39,7 @@ character(len=3),dimension(ncams),parameter :: idCAMS=[character(len=3) ::&
 character(len=4),dimension(ncams),parameter :: idIPCC=[character(len=4) ::&
 &  '3A','3C','3C1','1A4a','1A1','1B2a','1A2','9999','1A2','1A4','1A3d','2D3','4','1A4','1A3b','4A1b','1A1']
 !> Description of each CAMS category (netcdf variable attribute)
-character(len=77),dimension(ncams),parameter :: cname=[character(len=77) ::&
+character(len=77),dimension(ncams),parameter :: cname_CAMS=[character(len=77) ::&
 &  'AGL: Agriculture_livestock',&
 &  'AGS: Agricultural_soils (without fires)',&
 &  'AWB: Agricultural waste burning',&
