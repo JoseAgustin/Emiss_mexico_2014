@@ -30,6 +30,33 @@ character(len=12):: zona   ! area de emisiones a estimar
 character (len=19) ::  mecha  ! mecanismo quimico seleccionado
 !> during summer period  consider timasvaing .true. or not .false.
 logical :: lsummer
+!> CAMS categories number (TOT=5, RES=10, WFR=16, ENE=17)
+integer,parameter :: ncams=17
+!> Categories in CAMS, shared by Aanual, Mannual and Panual
+character(len=3),dimension(ncams),parameter :: idCAMS=[character(len=3) ::&
+&  'AGL','AGS','AWB','COM','TOT','FEF','IND','NAT','REF','RES','SHP','SLV','SWD','TNR','TRO','WFR','ENE']
+!> IPCC classification of each CAMS category
+character(len=4),dimension(ncams),parameter :: idIPCC=[character(len=4) ::&
+&  '3A','3C','3C1','1A4a','1A1','1B2a','1A2','9999','1A2','1A4','1A3d','2D3','4','1A4','1A3b','4A1b','1A1']
+!> Description of each CAMS category (netcdf variable attribute)
+character(len=77),dimension(ncams),parameter :: cname=[character(len=77) ::&
+&  'AGL: Agriculture_livestock',&
+&  'AGS: Agricultural_soils (without fires)',&
+&  'AWB: Agricultural waste burning',&
+&  'COM: Commercial buildings',&
+&  'TOT: Total_emissions',&
+&  'FEF: Fugitive_emissions_from_fuels',&
+&  'IND: Industrial_process (Energy consumption of manufacture industry+ process)',&
+&  'NAT: Natural emissions',&
+&  'REF: Refineries',&
+&  'RES: Residential_commercial_and_other_combustion',&
+&  'SHP: Navigation',&
+&  'SLV: Solvents',&
+&  'SWD: Solid_waste_and_waste_water',&
+&  'TNR: Non-road_transportation',&
+&  'TRO: Road_transportation',&
+&  'WFR: Wildfires',&
+&  'ENE: Power_generation']
 ! number of day in a month
 !          jan feb mar apr may jun jul aug sep oct nov dec
     data daym /31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31/

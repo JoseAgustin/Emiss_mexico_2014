@@ -10,10 +10,10 @@
 !>   @version  1.0
 !>   @copyright Universidad Nacional Autonoma de Mexico 2020
 module point_vars_mod
+use master, only: ncams, idCAMS, idIPCC, cname
 !>   number of pollutants
 integer, parameter::nsp=10 !number of pollutants
-!> CAMS categories number
-integer,parameter :: ncams=16 ; !> Vertical layers in emissions
+!> Vertical layers in emissions
 integer,parameter :: nlevels=8 ; !> Layers where emissions are each day and night
 integer,allocatable :: capa(:,:);!> **i** index in grid to allocate a point emission
 integer,allocatable :: ict(:) ; !> **j** index in grid to allocate a point emission
@@ -38,11 +38,8 @@ real,allocatable :: lat(:) ;!> Longitude point source
 real,allocatable :: lon(:) ;!> point source emission input
 real,allocatable :: e_mis(:,:) ;!> point source emission for each pollutant
 real,allocatable :: emis(:,:,:,:,:);!> output file name
-character(len=27),dimension(nsp)  :: casn  ;!> Categories in CAMS
-character(len=3),dimension(ncams) :: idCAMS;!> IPCC classification
-character(len=4),dimension(ncams) :: idIPCC;!> Pollutant abreviation
-character(len=4),dimension(nsp)   :: ename ;!> Long name description
-character(len=77),dimension(ncams):: cname ;!> Variable description
+character(len=27),dimension(nsp)  :: casn  ;!> Pollutant abreviation
+character(len=4),dimension(nsp)   :: ename ;!> Variable description
 character(len=66),dimension(nsp)  :: long_nm
 
 !> Source clasification code array
@@ -56,29 +53,8 @@ data casn /'MEX_POINT_9km_2014_PM10.nc','MEX_POINT_9km_2014_PM25.nc',&
 'MEX_POINT_9km_2014_NOx.nc ','MEX_POINT_9km_2014_VOC.nc ',&
 'MEX_POINT_9km_2014_CO2.nc ','MEX_POINT_9km_2014_CH4.nc ',&
 'MEX_POINT_9km_2014_NH3.nc ','MEX_POINT_9km_2014_BC.nc  '/
-data idCAMS/'AGL','AGS','AWB','COM','ENE','FEF','IND','NAT','REF',&
-'TOT','SHP','SLV','SWD','TNR','TRO','WFR'/
-data idIPCC/'3A ','3C  ','3C1 ','1A4a','1A1 ','1B2a','1A2 ','9999','1A2 ',&
-'tot ','1A3d','2D3 ','4   ','1A4 ','1A3b','4A1b'/
 data ename/ 'PM10','PM25','SO2 ','CO  ','NOx ',&
             'VOC ','CO2 ','CH4 ','NH3 ','BC  '/
-data cname / &
-'AGL: Agriculture_livestock                                                   ',&
-'AGS: Agricultural_soils (without fires)                                      ',&
-'AWB: Agricultural waste burning                                              ',&
-'COM: Commercial buildings                                                    ',&
-'ENE: Power_generation                                                        ',&
-'FEF: Fugitive_emissions_from_fuels                                           ',&
-'IND: Industrial_process (Energy consumption of manufacture industry+ process)',&
-'NAT: Natural emissions                                                       ',&
-'REF: refineries                                                              ',&
-'TOT: Total_emissions                                                         ',&
-'SHP: Navigation                                                              ',&
-'SLV: Solvents                                                                ',&
-'SWD: Solid_waste_and_waste_water                                             ',&
-'TNR: Non-road_transportation                                                 ',&
-'TRO: Road_transportation                                                     ',&
-'WRF: Wildfires                                                               '/
 data long_nm/&
 'surface_upward_mass_flux_of_pm10_ambient_aerosol_particles_in_air ',&
 'surface_upward_mass_flux_of_pm2p5_ambient_aerosol_particles_in_air',&
@@ -226,175 +202,281 @@ end subroutine point_emis_reading
 !>   @copyright Universidad Nacional Autonoma de Mexico 2023
 subroutine point_cams_distribution
 	implicit none
-	integer i,j,kk,l,ival,ii
+	integer i,j,kk,l,ival,ii,idx
    real,dimension(nsp) :: bmasa=0
    real,dimension(nsp):: suma=0
+   integer :: nsin                 ! number of different SCC without category
+   integer :: nrec_sin             ! point sources (rows) in the domain without category
+   real(8) :: e_sin(nsp)
+   character(len=10),allocatable :: sin_scc(:)
 	print *,'CAMS distribution'
   emis=0.
+  nsin=0
+  nrec_sin=0
+  e_sin=0.d0
+  allocate(sin_scc(nl))
   do i=1,nl
     if(ict(i).gt.0 .and.jct(i).gt.0) then
+      idx=point_cams_index(iscc(i))
+      if(idx.eq.0) then
+        nrec_sin=nrec_sin+1
+        e_sin=e_sin+e_mis(i,:)
+        if(.not.any(sin_scc(1:nsin).eq.iscc(i))) then
+          nsin=nsin+1
+          sin_scc(nsin)=iscc(i)
+        end if
+      end if
       do j=1,nsp
          bmasa(j)=bmasa(j)+ e_mis(i,j)
-         emis(ict(i),jct(i),capa(i,1),j,10) = e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,10)
-if(trim(iscc(i)).eq.'0') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10100401') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10100601') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10100901') emis(ict(i),jct(i),capa(i,1),j,5)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,5)
-if(trim(iscc(i)).eq.'10101208') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200221') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200229') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200401') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200404') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200501') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200503') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200504') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200601') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200707') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200802') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10200903') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10201001') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10201002') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10201101') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10201201') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10201302') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10201701') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'10500105') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'20100101') emis(ict(i),jct(i),capa(i,1),j,5)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,5)
-if(trim(iscc(i)).eq.'20100107') emis(ict(i),jct(i),capa(i,1),j,5)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,5)
-if(trim(iscc(i)).eq.'20200101') emis(ict(i),jct(i),capa(i,1),j,5)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,5)
-if(trim(iscc(i)).eq.'20200102') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'20200107') emis(ict(i),jct(i),capa(i,1),j,5)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,5)
-if(trim(iscc(i)).eq.'20200109') emis(ict(i),jct(i),capa(i,1),j,5)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,5)
-if(trim(iscc(i)).eq.'20200201') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30101453') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30101822') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30101847') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30101872') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30102201') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30102826') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30106013') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30112007') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30125805') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30125815') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30187007') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30200705') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30200746') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30200778') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30200911') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30201421') emis(ict(i),jct(i),capa(i,1),j,6)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,6)
-if(trim(iscc(i)).eq.'30201520') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30201903') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30203201') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30203204') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30300317') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30300931') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30300935') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30400723') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30400736') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30400737') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30400812') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30402201') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30500504') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30500619') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30500718') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30501114') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30502599') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30504030') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30504034') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30800126') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30800901') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30801006') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30901078') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'30903901') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'31613001') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'33000102') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'33000202') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'36000101') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'39090007') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'39990024') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'40100101') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40100301') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40100307') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40100308') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40200101') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40200110') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40200301') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40200701') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40200801') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40200820') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40200861') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40200870') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40201403') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40201601') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40202520') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40204240') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40204435') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'40301008') emis(ict(i),jct(i),capa(i,1),j,6)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,6)
-if(trim(iscc(i)).eq.'40301153') emis(ict(i),jct(i),capa(i,1),j,6)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,6)
-if(trim(iscc(i)).eq.'40400121') emis(ict(i),jct(i),capa(i,1),j,6)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,6)
-if(trim(iscc(i)).eq.'40400403') emis(ict(i),jct(i),capa(i,1),j,6)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,6)
-if(trim(iscc(i)).eq.'40500506') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40600651') emis(ict(i),jct(i),capa(i,1),j,6)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,6)
-if(trim(iscc(i)).eq.'40688801') emis(ict(i),jct(i),capa(i,1),j,6)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,6)
-if(trim(iscc(i)).eq.'40700801') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40700809') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40700811') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40700813') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40703601') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40703615') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40703623') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40704001') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40704403') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40704405') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40704411') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40704419') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40706801') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40706803') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40707603') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40717601') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40717602') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40717603') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40722009') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'40722803') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'50200507') emis(ict(i),jct(i),capa(i,1),j,13)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,13)
-if(trim(iscc(i)).eq.'2101006000') emis(ict(i),jct(i),capa(i,1),j,5)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,5)
-if(trim(iscc(i)).eq.'2102007000') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2102008000') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2102010000') emis(ict(i),jct(i),capa(i,1),j,5)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,5)
-if(trim(iscc(i)).eq.'2280002020') emis(ict(i),jct(i),capa(i,1),j,11)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,11)
-if(trim(iscc(i)).eq.'2301050001') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2303020000') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2308000000') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2309100000') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2310010000') emis(ict(i),jct(i),capa(i,1),j,9)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,9)
-if(trim(iscc(i)).eq.'2401005600') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'2401100001') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'2415000000') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2415000350') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2415300000') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'2440000250') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2440000260') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2440020000') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2465000250') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2495000000') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'2495000035') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2495000165') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'2495000255') emis(ict(i),jct(i),capa(i,1),j,12)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,12)
-if(trim(iscc(i)).eq.'2501000120') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2510000165') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2510000195') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2510000250') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2530000080') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2730001000') emis(ict(i),jct(i),capa(i,1),j,8)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,8)
-if(trim(iscc(i)).eq.'2841010000') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-if(trim(iscc(i)).eq.'2850000010') emis(ict(i),jct(i),capa(i,1),j,7)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,7)
-    end do !j
+         ! TOT (5) accumulates all emissions, with or without CAMS category
+         emis(ict(i),jct(i),capa(i,1),j,5) = e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,5)
+         if(idx.gt.0) emis(ict(i),jct(i),capa(i,1),j,idx)= e_mis(i,j)+emis(ict(i),jct(i),capa(i,1),j,idx)
+      end do !j
     end if
   end do  ! i
     print *,bmasa
     print *,suma
+  ! Coverage check: SCC that arrived without CAMS category (only in TOT)
+  print '(A)',' ---- Point: SCC without CAMS category (only added to TOT) ----'
+  print '(A,I4,A,I8)','   Different SCC without category: ',nsin,'   point sources (rows): ',nrec_sin
+  if(nsin.gt.0) print '(6(2x,A10))',(sin_scc(i),i=1,nsin)
+  do j=1,nsp
+    if(bmasa(j).gt.0.) write(6,'(3x,A7,A,ES12.4,A,ES12.4,A,F8.4,A)') cvar(j),&
+    &  ' unclassified: ',e_sin(j),'  total: ',bmasa(j),'  (',100.d0*e_sin(j)/bmasa(j),' %)'
+  end do
+    deallocate(sin_scc)
     if(allocated(e_mis))  deallocate(e_mis)
 end subroutine point_cams_distribution
+!>  @brief Maps a point-source SCC to its CAMS category.
+!>   Returns the CAMS category index (idCAMS) for a SCC, 0 if the SCC has no rule
+!>   (such emissions are only added to TOT).
+!>   @param scc  source classification code
+integer function point_cams_index(scc)
+  implicit none
+  character(len=10), intent(in) :: scc
+  integer :: idx
+  idx=0
+  if(scc.eq.'0') idx=7  ! IND
+  if(scc.eq.'10100401') idx=17  ! ENE (was IND)
+  if(scc.eq.'10100601') idx=17  ! ENE (was IND)
+  if(scc.eq.'10100901') idx=17  ! ENE
+  if(scc.eq.'10101208') idx=17  ! ENE (was IND)
+  if(scc.eq.'10200221') idx=7  ! IND
+  if(scc.eq.'10200229') idx=7  ! IND
+  if(scc.eq.'10200401') idx=7  ! IND
+  if(scc.eq.'10200404') idx=7  ! IND
+  if(scc.eq.'10200501') idx=7  ! IND
+  if(scc.eq.'10200503') idx=7  ! IND
+  if(scc.eq.'10200504') idx=7  ! IND
+  if(scc.eq.'10200601') idx=7  ! IND
+  if(scc.eq.'10200707') idx=7  ! IND
+  if(scc.eq.'10200802') idx=7  ! IND
+  if(scc.eq.'10200903') idx=7  ! IND
+  if(scc.eq.'10201001') idx=7  ! IND
+  if(scc.eq.'10201002') idx=7  ! IND
+  if(scc.eq.'10201101') idx=7  ! IND
+  if(scc.eq.'10201201') idx=7  ! IND
+  if(scc.eq.'10201302') idx=7  ! IND
+  if(scc.eq.'10201701') idx=7  ! IND
+  if(scc.eq.'10500105') idx=7  ! IND
+  if(scc.eq.'20100101') idx=17  ! ENE
+  if(scc.eq.'20100107') idx=17  ! ENE
+  if(scc.eq.'20200101') idx=7  ! IND (was ENE)
+  if(scc.eq.'20200102') idx=7  ! IND
+  if(scc.eq.'20200107') idx=7  ! IND (was ENE)
+  if(scc.eq.'20200109') idx=7  ! IND (was ENE)
+  if(scc.eq.'20200201') idx=7  ! IND
+  if(scc.eq.'30101453') idx=7  ! IND
+  if(scc.eq.'30101822') idx=7  ! IND
+  if(scc.eq.'30101847') idx=7  ! IND
+  if(scc.eq.'30101872') idx=7  ! IND
+  if(scc.eq.'30102201') idx=7  ! IND
+  if(scc.eq.'30102826') idx=7  ! IND
+  if(scc.eq.'30106013') idx=7  ! IND
+  if(scc.eq.'30112007') idx=7  ! IND
+  if(scc.eq.'30125805') idx=7  ! IND
+  if(scc.eq.'30125815') idx=7  ! IND
+  if(scc.eq.'30187007') idx=7  ! IND
+  if(scc.eq.'30200705') idx=7  ! IND
+  if(scc.eq.'30200746') idx=7  ! IND
+  if(scc.eq.'30200778') idx=7  ! IND
+  if(scc.eq.'30200911') idx=7  ! IND
+  if(scc.eq.'30201421') idx=7  ! IND (was FEF)
+  if(scc.eq.'30201520') idx=7  ! IND
+  if(scc.eq.'30201903') idx=7  ! IND
+  if(scc.eq.'30203201') idx=7  ! IND
+  if(scc.eq.'30203204') idx=7  ! IND
+  if(scc.eq.'30300317') idx=7  ! IND
+  if(scc.eq.'30300931') idx=7  ! IND
+  if(scc.eq.'30300935') idx=7  ! IND
+  if(scc.eq.'30400723') idx=7  ! IND
+  if(scc.eq.'30400736') idx=7  ! IND
+  if(scc.eq.'30400737') idx=7  ! IND
+  if(scc.eq.'30400812') idx=7  ! IND
+  if(scc.eq.'30402201') idx=7  ! IND
+  if(scc.eq.'30500504') idx=7  ! IND
+  if(scc.eq.'30500619') idx=7  ! IND
+  if(scc.eq.'30500718') idx=7  ! IND
+  if(scc.eq.'30501114') idx=7  ! IND
+  if(scc.eq.'30502599') idx=7  ! IND
+  if(scc.eq.'30504030') idx=7  ! IND
+  if(scc.eq.'30504034') idx=7  ! IND
+  if(scc.eq.'30800126') idx=7  ! IND
+  if(scc.eq.'30800901') idx=7  ! IND
+  if(scc.eq.'30801006') idx=7  ! IND
+  if(scc.eq.'30901078') idx=7  ! IND
+  if(scc.eq.'30903901') idx=7  ! IND
+  if(scc.eq.'31613001') idx=12  ! SLV
+  if(scc.eq.'33000102') idx=7  ! IND
+  if(scc.eq.'33000202') idx=7  ! IND
+  if(scc.eq.'36000101') idx=7  ! IND
+  if(scc.eq.'39090007') idx=7  ! IND
+  if(scc.eq.'39990024') idx=7  ! IND
+  if(scc.eq.'40100101') idx=12  ! SLV
+  if(scc.eq.'40100301') idx=12  ! SLV
+  if(scc.eq.'40100307') idx=12  ! SLV
+  if(scc.eq.'40100308') idx=12  ! SLV
+  if(scc.eq.'40200101') idx=12  ! SLV
+  if(scc.eq.'40200110') idx=12  ! SLV
+  if(scc.eq.'40200301') idx=12  ! SLV
+  if(scc.eq.'40200701') idx=12  ! SLV
+  if(scc.eq.'40200801') idx=12  ! SLV
+  if(scc.eq.'40200820') idx=12  ! SLV
+  if(scc.eq.'40200861') idx=12  ! SLV
+  if(scc.eq.'40200870') idx=12  ! SLV
+  if(scc.eq.'40201403') idx=12  ! SLV
+  if(scc.eq.'40201601') idx=12  ! SLV
+  if(scc.eq.'40202520') idx=12  ! SLV
+  if(scc.eq.'40204240') idx=12  ! SLV
+  if(scc.eq.'40204435') idx=12  ! SLV (was IND)
+  if(scc.eq.'40301008') idx=6  ! FEF
+  if(scc.eq.'40301153') idx=6  ! FEF
+  if(scc.eq.'40400121') idx=6  ! FEF
+  if(scc.eq.'40400403') idx=6  ! FEF
+  if(scc.eq.'40500506') idx=12  ! SLV
+  if(scc.eq.'40600651') idx=6  ! FEF
+  if(scc.eq.'40688801') idx=6  ! FEF
+  if(scc.eq.'40700801') idx=12  ! SLV
+  if(scc.eq.'40700809') idx=12  ! SLV
+  if(scc.eq.'40700811') idx=12  ! SLV
+  if(scc.eq.'40700813') idx=12  ! SLV
+  if(scc.eq.'40703601') idx=12  ! SLV
+  if(scc.eq.'40703615') idx=12  ! SLV
+  if(scc.eq.'40703623') idx=12  ! SLV
+  if(scc.eq.'40704001') idx=12  ! SLV
+  if(scc.eq.'40704403') idx=12  ! SLV
+  if(scc.eq.'40704405') idx=12  ! SLV
+  if(scc.eq.'40704411') idx=12  ! SLV
+  if(scc.eq.'40704419') idx=12  ! SLV
+  if(scc.eq.'40706801') idx=12  ! SLV
+  if(scc.eq.'40706803') idx=12  ! SLV
+  if(scc.eq.'40707603') idx=12  ! SLV
+  if(scc.eq.'40717601') idx=12  ! SLV
+  if(scc.eq.'40717602') idx=12  ! SLV
+  if(scc.eq.'40717603') idx=12  ! SLV
+  if(scc.eq.'40722009') idx=12  ! SLV
+  if(scc.eq.'40722803') idx=12  ! SLV
+  if(scc.eq.'50200507') idx=13  ! SWD
+  if(scc.eq.'2101006000') idx=17  ! ENE
+  if(scc.eq.'2102007000') idx=7  ! IND
+  if(scc.eq.'2102008000') idx=7  ! IND
+  if(scc.eq.'2102010000') idx=7  ! IND (was ENE)
+  if(scc.eq.'2280002020') idx=11  ! SHP
+  if(scc.eq.'2301050001') idx=7  ! IND
+  if(scc.eq.'2303020000') idx=7  ! IND
+  if(scc.eq.'2308000000') idx=7  ! IND
+  if(scc.eq.'2309100000') idx=7  ! IND
+  if(scc.eq.'2310010000') idx=6  ! FEF (was REF)
+  if(scc.eq.'2401005600') idx=12  ! SLV
+  if(scc.eq.'2401100001') idx=12  ! SLV
+  if(scc.eq.'2415000000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2415000350') idx=12  ! SLV (was IND)
+  if(scc.eq.'2415300000') idx=12  ! SLV
+  if(scc.eq.'2440000250') idx=12  ! SLV (was IND)
+  if(scc.eq.'2440000260') idx=12  ! SLV (was IND)
+  if(scc.eq.'2440020000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2465000250') idx=12  ! SLV (was IND)
+  if(scc.eq.'2495000000') idx=12  ! SLV
+  if(scc.eq.'2495000035') idx=12  ! SLV (was IND)
+  if(scc.eq.'2495000165') idx=12  ! SLV
+  if(scc.eq.'2495000255') idx=12  ! SLV
+  if(scc.eq.'2501000120') idx=6  ! FEF (was IND)
+  if(scc.eq.'2510000165') idx=7  ! IND
+  if(scc.eq.'2510000195') idx=7  ! IND
+  if(scc.eq.'2510000250') idx=7  ! IND
+  if(scc.eq.'2530000080') idx=7  ! IND
+  if(scc.eq.'2730001000') idx=8  ! NAT
+  if(scc.eq.'2841010000') idx=7  ! IND
+  if(scc.eq.'2850000010') idx=7  ! IND
+  ! Rules added from revision_SCC_CAMS_11_anual.csv (SCC without rule before)
+  if(scc.eq.'30301501') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30180001') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30904300') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10201401') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30801005') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30500606') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10200603') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30501401') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30700101') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30600805') idx=9  ! REF (new, SIN_REGLA)
+  if(scc.eq.'30501603') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30600111') idx=9  ! REF (new, SIN_REGLA)
+  if(scc.eq.'33000499') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30101401') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10500205') idx=4  ! COM (new, SIN_REGLA)
+  if(scc.eq.'30500816') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10300401') idx=4  ! COM (new, SIN_REGLA)
+  if(scc.eq.'30906001') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30300901') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'33000198') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10100405') idx=17  ! ENE (new, SIN_REGLA)
+  if(scc.eq.'10200901') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10300501') idx=4  ! COM (new, SIN_REGLA)
+  if(scc.eq.'30200907') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30700602') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30501411') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30788801') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30501501') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30400899') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'31604001') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30500270') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30201501') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'39000899') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30303002') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'32099997') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30111103') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'33000599') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10100101') idx=17  ! ENE (new, SIN_REGLA)
+  if(scc.eq.'30102050') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30103311') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30600802') idx=9  ! REF (new, SIN_REGLA)
+  if(scc.eq.'50300101') idx=13  ! SWD (new, SIN_REGLA)
+  if(scc.eq.'10200701') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30500813') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10100701') idx=17  ! ENE (new, SIN_REGLA)
+  if(scc.eq.'30702001') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30702098') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30102601') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30700701') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'50200102') idx=13  ! SWD (new, SIN_REGLA)
+  if(scc.eq.'10201403') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30201905') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10100801') idx=17  ! ENE (new, SIN_REGLA)
+  if(scc.eq.'20201009') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30190001') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30190002') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30190003') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10300901') idx=4  ! COM (new, SIN_REGLA)
+  if(scc.eq.'20200506') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30300001') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30700597') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'10200101') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'20100802') idx=17  ! ENE (new, SIN_REGLA)
+  if(scc.eq.'20200501') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'50300801') idx=13  ! SWD (new, SIN_REGLA)
+  if(scc.eq.'50410710') idx=13  ! SWD (new, SIN_REGLA)
+  point_cams_index=idx
+end function point_cams_index
 !               _       _                     _         _
 !  _ __   ___ (_)_ __ | |_     ___ _ __ ___ (_)___ ___(_) ___  _ __  ___
 ! | '_ \ / _ \| | '_ \| __|   / _ \ '_ ` _ \| / __/ __| |/ _ \| '_ \/ __|
@@ -593,7 +675,7 @@ print *,"Point Emissions Annual saving"
     call check( nf90_put_var(ncid, id_varpop,pob,start=(/1,1/)) )
     !Tiempo
     call check( nf90_put_var(ncid, id_dim(1),"2014-01-01_06:00:00"))! one year output
-   do l=5,13 !ncams  ! CAMS ids
+   do l=1,ncams  ! CAMS ids
     eft=0
     suma= 0
     suma2=0

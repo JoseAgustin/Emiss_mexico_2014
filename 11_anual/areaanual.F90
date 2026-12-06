@@ -14,11 +14,11 @@
 !>   @version 1.0
 !>   @copyright Universidad Nacional Autonoma de Mexico 2023
 module area_anual_mod
+use master, only: ncams, idCAMS, idIPCC, cname
 !> type day (1=Mon, 2= Tue, ... 7=Sun)
 integer :: daytype ;!> number of emission files
 integer,parameter :: nf=10    ;!> max number of scc descriptors in input files
-integer,parameter :: nnscc=59 ;!> CAMS categories number
-integer,parameter :: ncams=16  ;!> number of max lines in emiA
+integer,parameter :: nnscc=59 ;!> number of max lines in emiA
 integer :: nmax
 !> Number of lines in emissions file
 integer :: nm    ;!> number of cell in the grid
@@ -62,11 +62,8 @@ character(len=10),dimension(nnscc,nf) ::iscc
 character (len=19) :: current_date='2014-01-01_00:00:00'
  !> Input file name
 character(len=14),dimension(nf)   :: efile ;!> output file name
-character(len=25),dimension(nf)   :: casn  ;!> Categories in CAMS
-character(len=3),dimension(ncams) :: idCAMS;!> IPCC classification
-character(len=4),dimension(ncams) :: idIPCC;!> Pollutant abreviation
-character(len=4),dimension(nf)    :: ename ;!> Long name description
-character(len=77),dimension(ncams):: cname ;!> Variable description
+character(len=25),dimension(nf)   :: casn  ;!> Pollutant abreviation
+character(len=4),dimension(nf)    :: ename ;!> Variable description
 character(len=66),dimension(nf):: long_nm
 
 character (len=40) :: titulo
@@ -80,28 +77,7 @@ character (len=40) :: titulo
 &           'MEX_AREA_9km_2014_PM10.nc','MEX_AREA_9km_2014_CO2.nc ',&
 &           'MEX_AREA_9km_2014_BC.nc  ','MEX_AREA_9km_2014_CH4.nc ',&
 &           'MEX_AREA_9km_2014_PM25.nc','MEX_AREA_9km_2014_VOC.nc '/
- data idCAMS/'AGL','AGS','AWB','COM','TOT','FEF','IND','NAT','REF',&
-             'RES','SHP','SLV','SWD','TNR','TRO','WFR'/
- data idIPCC/'3A ','3C  ','3C1 ','1A4a','1A1 ','1B2a','1A2 ','9999','1A2 ',&
-            '1A4 ','1A3d','2D3 ','4   ','1A4 ','1A3b','4A1b'/
  data ename/'SO2 ','NOx ','NH3 ','CO  ','PM10','CO2 ','BC  ','CH4 ','PM25','VOC '/
- data cname / &
-'AGL: Agriculture_livestock                                                   ',&
-'AGS: Agricultural_soils (without fires)                                      ',&
-'AWB: Agricultural waste burning                                              ',&
-'COM: Commercial buildings                                                    ',&
-'TOT: Total Emissions                                                         ',&
-'FEF: Fugitive_emissions_from_fuels                                           ',&
-'IND: Industrial_process (Energy consumption of manufacture industry+ process)',&
-'NAT: Natural emissions                                                       ',&
-'REF: Refineries                                                              ',&
-'RES: Residential_commercial_and_other_combustion                             ',&
-'SHP: Navigation                                                              ',&
-'SLV: Solvents                                                                ',&
-'SWD: Solid_waste_and_waste_water                                             ',&
-'TNR: Non-road_transportation                                                 ',&
-'TRO: Road_transportation                                                     ',&
-'WRF: Wildfires                                                               '/
 data long_nm/&
 'surface_upward_mass_flux_of_sulfur_dioxide                        ',&
 'surface_upward_mass_flux_of_nox                                   ',&
@@ -115,7 +91,7 @@ data long_nm/&
 'surface_upward_mass_flux_of_nmvoc                                 '/
 
 common /vars/ fweek,nscc,nm,lh,daytype,dia
-common /texto/ idCAMS,idIPCC,ename,cname,long_nm,iscc
+common /texto/ ename,long_nm,iscc
 common /domain/ ncel,nl,nx,ny,CDIM,SUPF1
 common /fileout/id_varlong,id_varlat,id_varpop,&
 id_unlimit,id_utmx,id_utmy,id_utmz,ncid
@@ -228,84 +204,135 @@ end subroutine area_spatial_reading
 subroutine area_sorting
   implicit none
   integer i,j,k,l,ival,ii
+  integer :: icat(nnscc,nf)     ! CAMS category of each SCC column and file
+  integer :: nsin               ! number of different SCC without category
+  integer :: nsinc(nf)          ! (cell,SCC) entries with emission and without category
+  character(len=10) :: sin_scc(nnscc*nf)
+  real(8) :: e_tot(nf),e_sin(nf)
 !
   call area_grids_count ! computes the number of different cells
   print *,"   Annual emissions"
   emis=0
+  icat=0
+  nsin=0
+  nsinc=0
+  e_tot=0.d0
+  e_sin=0.d0
+  do k=1,nf
+    do j=1,nscc(k)
+      icat(j,k)=area_cams_index(iscc(j,k))
+      if(icat(j,k).eq.0) then
+        if(.not.any(sin_scc(1:nsin).eq.iscc(j,k))) then
+          nsin=nsin+1
+          sin_scc(nsin)=iscc(j,k)
+        end if
+      end if
+    end do
+  end do
   do k=1,nf
     do ii=1,size(idcel2)
         do i=1,size(id5,2)
         if(idcel2(ii).eq.id5(k,i))then
             do j=1,nscc(k)
+            ! TOT (5) accumulates all emissions, with or without CAMS category
             emis(ii,k,5)=emis(ii,k,5)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2102007000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2102004000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2103006000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2103007000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2104011000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2104006000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2104008000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2104007000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2267005000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2270005000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2302002000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2610000000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2801500100') emis(ii,k,3)=emis(ii,k,3)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2810030000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2810001000') emis(ii,k,16)=emis(ii,k,16)+emiA(k,i,j)
-            if(trim(iscc(j,k)).eq.'30500304') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2280000000') emis(ii,k,11)=emis(ii,k,11)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2285000000') emis(ii,k,14)=emis(ii,k,14)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2275000000') emis(ii,k,14)=emis(ii,k,14)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2275050000') emis(ii,k,14)=emis(ii,k,14)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2222222222') emis(ii,k,15)=emis(ii,k,15)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2620030000') emis(ii,k,13)=emis(ii,k,13)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2230070310') emis(ii,k,15)=emis(ii,k,15)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2285002010') emis(ii,k,14)=emis(ii,k,14)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2265005000') emis(ii,k,14)=emis(ii,k,14)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2801700000') emis(ii,k,2)=emis(ii,k,2)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2805020000') emis(ii,k,1)=emis(ii,k,1)+emiA(k,i,j)
-            if(iscc(j,k).eq.'5555555555') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2311010000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2801000002') emis(ii,k,4)=emis(ii,k,4)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2801000005') emis(ii,k,2)=emis(ii,k,2)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2294000000') emis(ii,k,15)=emis(ii,k,15)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2296000000') emis(ii,k,15)=emis(ii,k,15)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2425010000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2425030000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2425040000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2425000000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2461020000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2420000055') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2415000000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2401005000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2401008000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2415010000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2401990000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2401080000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2401065000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2401020000') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2401001000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2465900000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2465200000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2465100000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2465400000') emis(ii,k,4)=emis(ii,k,4)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2465600000') emis(ii,k,4)=emis(ii,k,4)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2465800000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2465000000') emis(ii,k,10)=emis(ii,k,10)+emiA(k,i,j)
-            if(iscc(j,k).eq.'3333333333') emis(ii,k,6)=emis(ii,k,6)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2501060000') emis(ii,k,6)=emis(ii,k,6)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2302050000') emis(ii,k,1)=emis(ii,k,1)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2461850000') emis(ii,k,2)=emis(ii,k,2)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2630030000') emis(ii,k,13)=emis(ii,k,13)+emiA(k,i,j)
-            if(iscc(j,k).eq.'2850000010') emis(ii,k,7)=emis(ii,k,7)+emiA(k,i,j)
+            e_tot(k)=e_tot(k)+emiA(k,i,j)
+            if(icat(j,k).gt.0) then
+              emis(ii,k,icat(j,k))=emis(ii,k,icat(j,k))+emiA(k,i,j)
+            else if(emiA(k,i,j).ne.0.) then
+              nsinc(k)=nsinc(k)+1
+              e_sin(k)=e_sin(k)+emiA(k,i,j)
+            end if
             end do
         end if
         end do
     end do
 end do
-!  end do
+  ! Coverage check: SCC that arrived without CAMS category (only in TOT)
+  print '(A)',' ---- Area: SCC without CAMS category (only added to TOT) ----'
+  print '(A,I4)','   Different SCC without category: ',nsin
+  if(nsin.gt.0) print '(6(2x,A10))',(sin_scc(i),i=1,nsin)
+  do k=1,nf
+    if(e_tot(k).gt.0.d0) write(6,'(3x,A4,A,I9,A,ES12.4,A,ES12.4,A,F8.4,A)') ename(k),&
+    &  ' entries(cell,SCC): ',nsinc(k),'  unclassified: ',e_sin(k),'  total: ',e_tot(k),&
+    &  '  (',100.d0*e_sin(k)/e_tot(k),' %)'
+  end do
 end subroutine area_sorting
+!>  @brief Maps an area SCC to its CAMS category.
+!>   Returns the CAMS category index (idCAMS) for a SCC, 0 if the SCC has no rule
+!>   (such emissions are only added to TOT).
+!>   @param scc  source classification code
+integer function area_cams_index(scc)
+  implicit none
+  character(len=10), intent(in) :: scc
+  integer :: idx
+  idx=0
+  if(scc.eq.'2102007000') idx=7  ! IND
+  if(scc.eq.'2102004000') idx=7  ! IND
+  if(scc.eq.'2103006000') idx=4  ! COM (was RES)
+  if(scc.eq.'2103007000') idx=4  ! COM (was RES)
+  if(scc.eq.'2104011000') idx=10  ! RES
+  if(scc.eq.'2104006000') idx=10  ! RES
+  if(scc.eq.'2104008000') idx=10  ! RES
+  if(scc.eq.'2104007000') idx=10  ! RES
+  if(scc.eq.'2267005000') idx=14  ! TNR (was RES)
+  if(scc.eq.'2270005000') idx=14  ! TNR (was RES)
+  if(scc.eq.'2302002000') idx=4  ! COM (was RES)
+  if(scc.eq.'2610000000') idx=13  ! SWD (was RES)
+  if(scc.eq.'2801500100') idx=3  ! AWB
+  if(scc.eq.'2810030000') idx=10  ! RES
+  if(scc.eq.'2810001000') idx=16  ! WFR
+  if(scc.eq.'30500304') idx=7  ! IND (was RES)
+  if(scc.eq.'2280000000') idx=11  ! SHP
+  if(scc.eq.'2285000000') idx=14  ! TNR
+  if(scc.eq.'2275000000') idx=14  ! TNR
+  if(scc.eq.'2275050000') idx=14  ! TNR
+  if(scc.eq.'2222222222') idx=15  ! TRO
+  if(scc.eq.'2620030000') idx=13  ! SWD
+  if(scc.eq.'2230070310') idx=15  ! TRO
+  if(scc.eq.'2285002010') idx=14  ! TNR
+  if(scc.eq.'2265005000') idx=14  ! TNR
+  if(scc.eq.'2801700000') idx=2  ! AGS
+  if(scc.eq.'2805020000') idx=1  ! AGL
+  if(scc.eq.'5555555555') idx=10  ! RES
+  if(scc.eq.'2311010000') idx=7  ! IND
+  if(scc.eq.'2801000002') idx=2  ! AGS (was COM)
+  if(scc.eq.'2801000005') idx=2  ! AGS
+  if(scc.eq.'2294000000') idx=15  ! TRO
+  if(scc.eq.'2296000000') idx=15  ! TRO
+  if(scc.eq.'2425010000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2425030000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2425040000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2425000000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2461020000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2420000055') idx=12  ! SLV (was IND)
+  if(scc.eq.'2415000000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2401005000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2401008000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2415010000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2401990000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2401080000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2401065000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2401020000') idx=12  ! SLV (was IND)
+  if(scc.eq.'2401001000') idx=12  ! SLV (was RES)
+  if(scc.eq.'2465900000') idx=12  ! SLV (was RES)
+  if(scc.eq.'2465200000') idx=12  ! SLV (was RES)
+  if(scc.eq.'2465100000') idx=12  ! SLV (was RES)
+  if(scc.eq.'2465400000') idx=12  ! SLV (was COM)
+  if(scc.eq.'2465600000') idx=12  ! SLV (was COM)
+  if(scc.eq.'2465800000') idx=12  ! SLV (was RES)
+  if(scc.eq.'2465000000') idx=12  ! SLV (was RES)
+  if(scc.eq.'3333333333') idx=6  ! FEF
+  if(scc.eq.'2501060000') idx=6  ! FEF
+  if(scc.eq.'2302050000') idx=7  ! IND (was AGL)
+  if(scc.eq.'2461850000') idx=2  ! AGS
+  if(scc.eq.'2630030000') idx=13  ! SWD
+  if(scc.eq.'2850000010') idx=7  ! IND
+  ! Rules added from revision_SCC_CAMS_11_anual.csv (SCC without rule before)
+  if(scc.eq.'2102006000') idx=7  ! IND (new, SIN_REGLA)
+  if(scc.eq.'30500302') idx=7  ! IND (new, SIN_REGLA)
+  area_cams_index=idx
+end function area_cams_index
 !                                                  _
 !   __ _ _ __ ___  __ _     __ _ _ __  _   _  __ _| |
 !  / _` | '__/ _ \/ _` |   / _` | '_ \| | | |/ _` | |
